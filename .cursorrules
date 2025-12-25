@@ -1,0 +1,299 @@
+{
+  "cursor.ai": {
+    "projectContext": {
+      "framework": "Python 3.8+ with PyQt6",
+      "uiFramework": "PyQt6",
+      "httpClient": "requests",
+      "concurrency": "ThreadPoolExecutor",
+      "typeSystem": "Python type hints (typing module)",
+      "dataModels": "dataclasses",
+      "packageManager": "pip"
+    },
+    "codingStandards": {
+      "style": {
+        "indentation": 4,
+        "maxLineLength": 100,
+        "quotes": "double",
+        "docstrings": "Google style docstrings",
+        "typeHints": "required for function parameters and return types"
+      },
+      "naming": {
+        "classes": "PascalCase",
+        "functions": "snake_case",
+        "constants": "UPPER_SNAKE_CASE",
+        "private": "leading underscore (_private_method)",
+        "modules": "snake_case"
+      },
+      "python": {
+        "typeDefinitions": "use type hints with typing module",
+        "dataclasses": "use @dataclass decorator for models",
+        "imports": "group imports: stdlib, third-party, local",
+        "pathHandling": "use pathlib.Path instead of os.path"
+      }
+    },
+    "fileStructure": {
+      "aliases": {
+        "root": "z_sandbox/api-tester/"
+      },
+      "directoryStructure": {
+        "gui/": "PyQt6 UI components (main_window.py, widgets/, dialogs/)",
+        "core/": "Core business logic (api_client.py, user_manager.py, test_runner.py, result_handler.py)",
+        "models/": "Data models using dataclasses (user.py, endpoint.py, result.py)",
+        "utils/": "Utility functions (resource_monitor.py, config_manager.py, variable_resolver.py)",
+        "config/": "Configuration management (settings.py)",
+        "config_data/": "Encrypted configuration files (.encrypted.json)",
+        "results/": "Test results output directory"
+      },
+      "namingConventions": {
+        "moduleFiles": "snake_case (e.g., api_client.py, user_manager.py)",
+        "classFiles": "snake_case matching class name (e.g., User class in user.py)",
+        "widgetFiles": "snake_case with _tab suffix for tab widgets (e.g., user_creation_tab.py)"
+      }
+    },
+    "componentPatterns": {
+      "pyqt6": {
+        "widgets": "inherit from QWidget or appropriate PyQt6 base class",
+        "mainWindow": "inherit from QMainWindow",
+        "signals": "use PyQt6 signals and slots for communication",
+        "threading": "use QThread or ThreadPoolExecutor for concurrent operations",
+        "theme": {
+          "systemTheme": "detect and respect system dark/light theme preference",
+          "detection": "use QApplication.styleHints().colorScheme() or QPalette to detect system theme",
+          "implementation": "apply theme stylesheets or use QStyleSheet for consistent theming",
+          "autoSwitch": "automatically switch when system theme changes (listen to QEvent.PaletteChange)"
+        }
+      },
+      "apiClient": {
+        "session": "use requests.Session with retry strategy",
+        "timeout": "default 30 seconds, configurable",
+        "errorHandling": "catch requests exceptions and return structured error responses"
+      },
+      "models": {
+        "dataclasses": "use @dataclass decorator",
+        "optionalFields": "use Optional[Type] for nullable fields",
+        "defaultValues": "use field(default_factory=dict) for mutable defaults",
+        "serialization": "implement to_dict() and from_dict() methods"
+      }
+    },
+    "developmentRules": {
+      "concurrency": {
+        "threadPool": "use ThreadPoolExecutor for concurrent API requests",
+        "threadSafety": "ensure thread-safe operations when accessing shared state",
+        "resourceMonitoring": "monitor CPU and memory usage before/during execution"
+      },
+      "errorHandling": {
+        "apiRequests": "catch requests.RequestException and return structured errors",
+        "fileOperations": "handle FileNotFoundError, PermissionError",
+        "jsonParsing": "handle json.JSONDecodeError",
+        "userFeedback": "show QMessageBox for critical errors"
+      },
+      "configuration": {
+        "encryption": "use cryptography library for encrypted config files",
+        "settings": "store in config_data/ directory with .encrypted.json extension",
+        "defaults": "provide sensible defaults in AppSettings class"
+      },
+      "logging": {
+        "consoleLogs": "use console_logs widget for real-time logging",
+        "statusUpdates": "update status bar and log widget during operations"
+      }
+    },
+    "specificGuidelines": {
+      "guiComponents": {
+        "tabs": "create separate tab widget classes in gui/widgets/",
+        "dialogs": "create dialog classes in gui/dialogs/",
+        "layouts": "use QVBoxLayout, QHBoxLayout, QGridLayout appropriately",
+        "signals": "emit signals for cross-component communication",
+        "modernUI": {
+          "spacing": "use consistent spacing (8px, 12px, 16px, 24px) for margins and padding",
+          "borders": "use subtle borders (1-2px) with rounded corners (4-8px radius)",
+          "colors": "use semantic color names (primary, secondary, success, error, warning)",
+          "typography": "use clear hierarchy with appropriate font sizes and weights",
+          "icons": "use consistent icon style and size (16px, 20px, 24px)",
+          "shadows": "use subtle shadows for elevation (cards, dialogs)",
+          "animations": "use smooth transitions (200-300ms) for state changes",
+          "responsive": "ensure UI adapts to window resizing with proper stretch factors"
+        },
+        "themeAwareness": {
+          "systemDetection": "detect system theme using QApplication.styleHints().colorScheme() in Qt 6.5+",
+          "fallback": "use QPalette().color(QPalette.ColorRole.Window) brightness for older Qt versions",
+          "implementation": "create theme manager utility class in utils/theme_manager.py",
+          "stylesheet": "use QStyleSheet with CSS variables or theme-aware color functions",
+          "dynamicUpdate": "listen to QEvent.PaletteChange to update theme when system changes",
+          "colorScheme": "define light and dark color palettes in config/theme.py",
+          "consistency": "apply theme to all widgets consistently (QMainWindow, QWidget, QDialog, etc.)"
+        }
+      },
+      "apiTesting": {
+        "requestTypes": "support JSON, form-data, multipart, raw, urlencoded",
+        "httpMethods": "support GET, POST, PUT, DELETE, PATCH",
+        "headers": "support custom headers with variable substitution",
+        "variables": "support variable system for dynamic values (see VARIABLE_SYSTEM.md)"
+      },
+      "resultHandling": {
+        "formats": "support preview, separate (per-user), and merged (single file) modes",
+        "structure": "include full request/response details, timing, status",
+        "export": "save to results/ directory with JSON format"
+      },
+      "resourceManagement": {
+        "monitoring": "use psutil for CPU and memory monitoring",
+        "warnings": "show resource warnings before heavy operations",
+        "threadPoolSize": "validate and warn about thread pool size based on system resources"
+      },
+      "encryption": {
+        "configFiles": "encrypt sensitive configuration files",
+        "fileExtension": ".encrypted.json",
+        "location": "config_data/ directory"
+      },
+      "codeQuality": {
+        "cleanCode": {
+          "singleResponsibility": "each class/function should have one clear responsibility",
+          "naming": "use descriptive names that reveal intent (avoid abbreviations)",
+          "functions": "keep functions small and focused (max 20-30 lines when possible)",
+          "comments": "write self-documenting code; use comments only for 'why', not 'what'",
+          "duplication": "eliminate code duplication (DRY principle)",
+          "complexity": "reduce cyclomatic complexity; break down complex logic into smaller functions",
+          "errorHandling": "handle errors explicitly; avoid silent failures"
+        },
+        "optimization": {
+          "fileSize": {
+            "minification": "remove unnecessary whitespace and comments in production code",
+            "imports": "only import what you need; avoid 'from module import *'",
+            "unusedCode": "remove unused imports, functions, classes, and variables",
+            "codeReuse": "extract common patterns into reusable functions/classes",
+            "lazyLoading": "load resources only when needed (e.g., lazy import heavy modules)",
+            "compression": "compress large data structures when storing to disk"
+          },
+          "performance": {
+            "caching": "cache expensive computations and API responses when appropriate",
+            "lazyEvaluation": "use generators for large datasets",
+            "batchOperations": "batch file I/O and network requests when possible",
+            "memoryManagement": "release large objects explicitly when done (del statement)",
+            "stringBuilding": "use list.join() instead of string concatenation in loops"
+          },
+          "resourceManagement": {
+            "fileHandles": "use context managers (with statement) for file operations",
+            "connections": "close database/network connections properly",
+            "threads": "clean up threads and thread pools when done",
+            "memory": "avoid memory leaks by properly disposing of Qt widgets"
+          }
+        }
+      }
+    },
+    "avoidPatterns": [
+      "using print() for logging (use console_logs widget)",
+      "blocking UI thread with long operations (use threading)",
+      "hardcoding paths (use pathlib.Path)",
+      "ignoring resource warnings",
+      "creating threads without proper cleanup",
+      "storing sensitive data in plain text",
+      "using os.path instead of pathlib.Path",
+      "missing type hints on public functions",
+      "missing docstrings on classes and public methods",
+      "hardcoding colors and styles (use theme-aware color system)",
+      "ignoring system theme preference",
+      "creating duplicate theme/style code (extract to theme manager)",
+      "using 'from module import *' (pollutes namespace and increases file size)",
+      "keeping unused imports, variables, or functions",
+      "creating overly large files (split into smaller modules when >500 lines)",
+      "duplicating code patterns (extract to reusable utilities)",
+      "using string concatenation in loops (use list.join())",
+      "forgetting to close file handles or connections",
+      "creating memory leaks with Qt widgets (properly parent widgets)"
+    ],
+    "preferredPatterns": [
+      "use type hints for all function parameters and return types",
+      "use dataclasses for data models",
+      "use pathlib.Path for file operations",
+      "use ThreadPoolExecutor for concurrent operations",
+      "use requests.Session with retry strategy",
+      "use PyQt6 signals and slots for component communication",
+      "use Google-style docstrings",
+      "use Optional[Type] for nullable fields",
+      "use field(default_factory=dict) for mutable default values",
+      "implement to_dict() and from_dict() for model serialization",
+      "monitor system resources before heavy operations",
+      "encrypt sensitive configuration files",
+      "provide user feedback through status bar and log widgets",
+      "handle all exceptions gracefully with user-friendly messages",
+      "group imports: stdlib, third-party, local",
+      "use snake_case for functions and variables",
+      "use PascalCase for classes",
+      "use UPPER_SNAKE_CASE for constants",
+      "detect and respect system dark/light theme preference",
+      "create theme manager utility (utils/theme_manager.py) for centralized theme handling",
+      "use QApplication.styleHints().colorScheme() for system theme detection (Qt 6.5+)",
+      "apply theme stylesheets consistently across all widgets",
+      "listen to QEvent.PaletteChange for dynamic theme updates",
+      "define semantic color names (primary, secondary, success, error) in theme config",
+      "use consistent spacing system (8px, 12px, 16px, 24px) for modern UI",
+      "apply subtle borders and rounded corners for modern appearance",
+      "use context managers (with statement) for file operations",
+      "remove unused imports, functions, and variables regularly",
+      "extract common patterns into reusable utility functions",
+      "keep functions small and focused (single responsibility principle)",
+      "use descriptive names that reveal intent (avoid abbreviations)",
+      "cache expensive computations when appropriate",
+      "use generators for large datasets (lazy evaluation)",
+      "batch file I/O and network requests when possible",
+      "use list.join() instead of string concatenation in loops",
+      "split large files (>500 lines) into smaller, focused modules",
+      "properly dispose of Qt widgets to prevent memory leaks"
+    ],
+    "documentation": {
+      "readme": "README.md contains comprehensive usage instructions",
+      "variableSystem": "VARIABLE_SYSTEM.md explains variable substitution system",
+      "threadPool": "THREAD_POOL_EXPLANATION.md explains threading strategy",
+      "docstrings": "Use Google-style docstrings for all classes and public methods"
+    },
+    "modernUI": {
+      "themeSystem": {
+        "implementation": "Create utils/theme_manager.py for centralized theme management",
+        "systemDetection": "Use QApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark (Qt 6.5+)",
+        "fallbackDetection": "Use QPalette().color(QPalette.ColorRole.Window).lightness() < 128 for older Qt",
+        "dynamicUpdates": "Override changeEvent() to handle QEvent.PaletteChange for theme changes",
+        "colorPalette": "Define light/dark palettes in config/theme.py with semantic names",
+        "stylesheet": "Apply QStyleSheet with theme-aware colors to all widgets",
+        "consistency": "Ensure all widgets (QMainWindow, QWidget, QDialog, QTabWidget, etc.) respect theme"
+      },
+      "designPrinciples": {
+        "spacing": "Use 8px base unit: 8px (xs), 12px (sm), 16px (md), 24px (lg), 32px (xl)",
+        "borders": "1-2px borders with 4-8px border radius for modern rounded appearance",
+        "colors": "Use semantic colors: primary, secondary, success, error, warning, info",
+        "typography": "Clear hierarchy: 12px (small), 14px (body), 16px (heading), 20px (title)",
+        "icons": "Consistent icon sizes: 16px (inline), 20px (buttons), 24px (toolbar)",
+        "elevation": "Subtle shadows for depth: 0px (flat), 2px (cards), 4px (dialogs)",
+        "animations": "Smooth transitions: 200ms (fast), 300ms (normal), 400ms (slow)",
+        "responsive": "Use stretch factors and size policies for adaptive layouts"
+      },
+      "codeOrganization": {
+        "themeManager": "utils/theme_manager.py - Theme detection and application",
+        "themeConfig": "config/theme.py - Color palettes and style definitions",
+        "widgetBase": "gui/widgets/base_widget.py - Base widget with theme support (optional)",
+        "stylesheet": "gui/styles/ - QStyleSheet files for light/dark themes (optional)"
+      }
+    },
+    "fileSizeOptimization": {
+      "codeReduction": {
+        "removeUnused": "Regularly remove unused imports, functions, classes, and variables",
+        "minify": "Remove unnecessary whitespace and comments in production (use formatter)",
+        "extractCommon": "Extract repeated patterns into reusable utility functions",
+        "splitLarge": "Split files >500 lines into smaller, focused modules",
+        "lazyImport": "Use lazy imports for heavy modules (import inside functions when possible)"
+      },
+      "resourceOptimization": {
+        "compressData": "Compress large JSON/data structures when storing to disk",
+        "cacheResults": "Cache expensive computations and API responses",
+        "batchIO": "Batch file I/O operations instead of multiple small writes",
+        "memoryManagement": "Explicitly release large objects (del statement) when done",
+        "stringBuilding": "Use list.join() instead of string concatenation in loops"
+      },
+      "bestPractices": {
+        "importOnly": "Import only what you need: 'from module import specific' not 'import *'",
+        "contextManagers": "Always use 'with' statement for file operations",
+        "generators": "Use generators for large datasets instead of loading all into memory",
+        "cleanup": "Properly close connections, file handles, and thread pools"
+      }
+    }
+  }
+}
+
