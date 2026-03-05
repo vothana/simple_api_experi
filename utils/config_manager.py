@@ -24,6 +24,7 @@ class ConfigManager:
         self.login_config_path = self.config_dir / "login.encrypted.json"
         self.runner_config_path = self.config_dir / "runner.encrypted.json"
         self.api_test_config_path = self.config_dir / "api_test.encrypted.json"
+        self.advanced_testing_config_path = self.config_dir / "advanced_testing.encrypted.json"
         
         # Generate or load encryption key
         self.key = self._get_or_create_key()
@@ -218,5 +219,33 @@ class ConfigManager:
             return None
         except Exception as e:
             print(f"Error loading API test config: {e}")
+            return None
+
+    def save_advanced_testing_config(self, config: Dict[str, Any]) -> bool:
+        """Save advanced testing configuration."""
+        try:
+            encrypted = self._encrypt(config)
+            with open(self.advanced_testing_config_path, "w") as f:
+                json.dump({"encrypted": encrypted}, f, indent=2)
+            return True
+        except Exception as e:
+            print(f"Error saving advanced testing config: {e}")
+            return False
+
+    def load_advanced_testing_config(self) -> Optional[Dict[str, Any]]:
+        """Load advanced testing configuration."""
+        try:
+            if not self.advanced_testing_config_path.exists():
+                return None
+            
+            with open(self.advanced_testing_config_path, "r") as f:
+                data = json.load(f)
+            
+            encrypted = data.get("encrypted")
+            if encrypted:
+                return self._decrypt(encrypted)
+            return None
+        except Exception as e:
+            print(f"Error loading advanced testing config: {e}")
             return None
 

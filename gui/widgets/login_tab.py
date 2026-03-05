@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import pyqtSignal, QThread, Qt
 
 import sys
+import random
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
@@ -89,6 +90,38 @@ class LoginTab(QWidget):
         top_section = QWidget()
         top_layout = QVBoxLayout()
         top_section.setLayout(top_layout)
+
+        # Manual login group
+        manual_login_group = QGroupBox("Manual Login")
+        manual_login_layout = QVBoxLayout()
+
+        # Phone field
+        phone_layout = QHBoxLayout()
+        phone_layout.addWidget(QLabel("Phone:"))
+        self.manual_phone_edit = QLineEdit()
+        self.manual_phone_edit.setPlaceholderText("Enter phone number")
+        phone_layout.addWidget(self.manual_phone_edit)
+        manual_login_layout.addLayout(phone_layout)
+
+        # Password field
+        password_layout = QHBoxLayout()
+        password_layout.addWidget(QLabel("Password:"))
+        self.manual_password_edit = QLineEdit()
+        self.manual_password_edit.setPlaceholderText("Enter password")
+        self.manual_password_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        password_layout.addWidget(self.manual_password_edit)
+        manual_login_layout.addLayout(password_layout)
+
+        # Add button
+        add_button_layout = QHBoxLayout()
+        self.add_user_btn = QPushButton("Add User")
+        self.add_user_btn.clicked.connect(self.add_manual_user)
+        add_button_layout.addWidget(self.add_user_btn)
+        add_button_layout.addStretch()
+        manual_login_layout.addLayout(add_button_layout)
+
+        manual_login_group.setLayout(manual_login_layout)
+        top_layout.addWidget(manual_login_group)
 
         # Load users group
         load_group = QGroupBox("Load Users")
@@ -207,6 +240,63 @@ class LoginTab(QWidget):
         """Add users to the list."""
         self.users.extend(users)
         self.update_user_list()
+
+    def add_manual_user(self):
+        """Add user manually from input fields."""
+        # Get phone and password
+        phone_text = self.manual_phone_edit.text().strip()
+        password_text = self.manual_password_edit.text().strip()
+
+        # Validate phone
+        if not phone_text:
+            QMessageBox.warning(self, "Validation Error", "Phone number is required.")
+            return
+
+        try:
+            phone = int(phone_text)
+        except ValueError:
+            QMessageBox.warning(self, "Validation Error", "Phone number must be numeric.")
+            return
+
+        # Validate password
+        if not password_text:
+            QMessageBox.warning(self, "Validation Error", "Password is required.")
+            return
+
+        # Sample names for random generation (same as user_creation_tab)
+        first_names = ["Dara", "Sok", "Srey", "Chan", "Pisey", "Ratha", "Sopheap", "Sokha", "Sokun", "Sokheng"]
+        last_names = ["Sok", "Chan", "Srey", "Dara", "Pisey", "Ratha", "Sopheap", "Sokha", "Sokun", "Sokheng"]
+
+        # Create new user
+        user = User()
+        user.phone = phone
+        user.password = password_text
+
+        # Auto-generate other fields
+        user.first_name = random.choice(first_names)
+        user.last_name = random.choice(last_names)
+        user.device_id = "SWAGGER001"
+        user.device_name = "SWAGGER"
+        user.device_os = "SWAGGER"
+        user.player_id = "TEST"
+        user.app_version = "4.0.0"
+        user.gender = random.choice(["M", "F"])
+
+        # Insert at first index (index 0)
+        self.users.insert(0, user)
+
+        # Update user list
+        self.update_user_list()
+
+        # Clear input fields
+        self.manual_phone_edit.clear()
+        self.manual_password_edit.clear()
+
+        # Show status message
+        self.status_text.append(f"✅ Added user manually - Phone: {phone} | Name: {user.first_name} {user.last_name}")
+
+        # Enable login button if it was disabled
+        self.login_btn.setEnabled(len(self.users) > 0)
 
     def update_user_list(self):
         """Update user list widget."""

@@ -18,6 +18,9 @@ class TestResult:
     success: bool = False
     error: Optional[str] = None
     response_time_ms: float = 0.0
+    body_index: Optional[int] = None  # Which body variation was used (0-indexed)
+    call_index: Optional[int] = None  # Which call number (0-indexed)
+    variation_name: Optional[str] = None  # Optional name for body variation
 
     def to_dict(self) -> dict:
         """Convert result to dictionary."""
@@ -31,6 +34,9 @@ class TestResult:
             "success": self.success,
             "error": self.error,
             "response_time_ms": self.response_time_ms,
+            "body_index": self.body_index,
+            "call_index": self.call_index,
+            "variation_name": self.variation_name,
         }
 
     @classmethod
@@ -53,5 +59,11 @@ class TestResult:
             result.error = data["error"]
         if "response_time_ms" in data:
             result.response_time_ms = data["response_time_ms"]
+        if "body_index" in data:
+            result.body_index = data["body_index"]
+        if "call_index" in data:
+            result.call_index = data["call_index"]
+        if "variation_name" in data:
+            result.variation_name = data["variation_name"]
         return result
 

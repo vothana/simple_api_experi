@@ -40,6 +40,7 @@ from gui.widgets.params_editor import ParamsEditor
 from gui.widgets.body_editor import BodyEditor, BodyType
 from gui.widgets.console_logs import ConsoleLogs
 from gui.widgets.user_selection_sidebar import UserSelectionSidebar
+from gui.widgets.advanced_testing_window import AdvancedTestingWindow
 from utils.resource_monitor import ResourceMonitor
 from utils.config_manager import ConfigManager
 
@@ -65,6 +66,61 @@ class ApiTestWorker(QThread):
             self.users,
             max_workers=self.max_workers,
             progress_callback=self.progress.emit,
+        )
+        self.finished.emit(results)
+
+
+class ApiTestAdvancedWorker(QThread):
+    """Worker thread for advanced API testing."""
+
+    progress = pyqtSignal(int, int, str)
+    finished = pyqtSignal(list)
+
+    def __init__(
+        self,
+        test_runner: TestRunner,
+        endpoint: Endpoint,
+        users: list[User],
+        body_variations: list,
+        call_count: int,
+        call_mode: str,
+        delay_between_bodies_ms: int,
+        delay_between_calls_ms: int,
+        max_workers: int,
+        distribution_mode: str = "all_per_user",
+        custom_body_amount: int = 1,
+        randomize_bodies: bool = False,
+    ):
+        """Initialize advanced worker."""
+        super().__init__()
+        self.test_runner = test_runner
+        self.endpoint = endpoint
+        self.users = users
+        self.body_variations = body_variations
+        self.call_count = call_count
+        self.call_mode = call_mode
+        self.delay_between_bodies_ms = delay_between_bodies_ms
+        self.delay_between_calls_ms = delay_between_calls_ms
+        self.max_workers = max_workers
+        self.distribution_mode = distribution_mode
+        self.custom_body_amount = custom_body_amount
+        self.randomize_bodies = randomize_bodies
+
+    def run(self):
+        """Run advanced tests."""
+        results = self.test_runner.run_advanced_tests_concurrent(
+            self.endpoint,
+            self.users,
+            self.body_variations,
+            self.call_count,
+            self.call_mode,
+            self.delay_between_bodies_ms,
+            self.delay_between_calls_ms,
+            max_workers=self.max_workers,
+            progress_callback=self.progress.emit,
+            distribution_mode=self.distribution_mode,
+            custom_body_amount=self.custom_body_amount,
+            randomize_bodies=self.randomize_bodies,
         )
         self.finished.emit(results)
 
@@ -277,7 +333,16 @@ class ApiTestTab(QWidget):
         # Update inherit info label with current global headers
         self.update_inherit_info_label()
         
-        self.headers_editor = HeadersEditor()
+        # Get global headers and pass to HeadersEditor
+        global_headers = {}
+        if self.main_window and hasattr(self.main_window, 'config_panel'):
+            global_headers = self.main_window.config_panel.get_global_headers()
+        
+        print(f"[ApiTestTab] Initializing HeadersEditor with {len(global_headers)} global headers")  # Debug
+        if global_headers:
+            print(f"[ApiTestTab] Global headers: {list(global_headers.keys())}")  # Debug
+        
+        self.headers_editor = HeadersEditor(global_headers=global_headers)
         headers_layout.addWidget(self.headers_editor)
         headers_tab_index = self.request_tabs.addTab(headers_tab, "Headers (0)")
         
@@ -296,6 +361,23 @@ class ApiTestTab(QWidget):
         self.body_editor = BodyEditor()
         body_layout.addWidget(self.body_editor)
         self.request_tabs.addTab(body_tab, "Body")
+
+        # Advanced Testing Section - Checkbox and Button
+        advanced_layout = QHBoxLayout()
+        self.enable_advanced_checkbox = QCheckBox("Enable Advanced Testing")
+        self.enable_advanced_checkbox.stateChanged.connect(self.on_advanced_enabled_changed)
+        self.enable_advanced_checkbox.stateChanged.connect(self.save_config)
+        advanced_layout.addWidget(self.enable_advanced_checkbox)
+        
+        self.open_advanced_config_btn = QPushButton("⚙️ Open Advanced Config...")
+        self.open_advanced_config_btn.clicked.connect(self.open_advanced_config_window)
+        self.open_advanced_config_btn.setEnabled(False)  # Disabled by default
+        advanced_layout.addWidget(self.open_advanced_config_btn)
+        advanced_layout.addStretch()
+        top_layout.addLayout(advanced_layout)
+        
+        # Advanced testing window (created on demand)
+        self.advanced_testing_window = None
         
         # Connect body editor changes to save config
         if hasattr(self.body_editor, 'body_type_combo'):
@@ -374,6 +456,9 @@ class ApiTestTab(QWidget):
         
         # Initialize preview URL
         self.update_preview_url()
+        
+        # Load advanced testing config state
+        self.load_advanced_testing_config()
 
     def add_users(self, users: list[User]):
         """Add users to the list."""
@@ -441,13 +526,13 @@ class ApiTestTab(QWidget):
             method = HttpMethod[self.method_combo.currentText()]
             path = self.path_edit.text()
             
-            # Get headers
+            # Get headers (get_headers() now returns only enabled headers, including inherited ones)
             headers = self.headers_editor.get_headers()
-            
-            # Merge with global headers from config panel
-            if self.main_window and hasattr(self.main_window, 'config_panel'):
-                global_headers = self.main_window.config_panel.get_global_headers()
-                headers = {**global_headers, **headers}  # Global headers first, then tab-specific
+            print(f"[ApiTestTab.run_tests] Headers from editor: {len(headers)} headers")
+            if headers:
+                print(f"[ApiTestTab.run_tests] Header keys: {list(headers.keys())}")
+            else:
+                print(f"[ApiTestTab.run_tests] WARNING: No headers retrieved from editor!")
             
             # Get query params and URL params
             query_params = self.params_editor.get_query_params()
@@ -510,19 +595,87 @@ class ApiTestTab(QWidget):
             env_vars = self.main_window.config_panel.get_env_variables()
         test_runner = TestRunner(env_variables=env_vars)
         
-        # Start worker thread
-        self.worker = ApiTestWorker(test_runner, endpoint, selected_users, thread_pool_size)
-        self.worker.progress.connect(self.on_progress)
-        self.worker.finished.connect(self.on_finished)
+        # Check if advanced testing is enabled (trust checkbox state)
+        is_advanced_enabled = self.enable_advanced_checkbox.isChecked()
+        
+        # Get advanced config from window if it exists, otherwise from saved config
+        if self.advanced_testing_window:
+            advanced_config = self.advanced_testing_window.get_config()
+            # Ensure enabled state matches checkbox
+            advanced_config["enabled"] = is_advanced_enabled
+        else:
+            # Load from saved config
+            advanced_config = self.config_manager.load_advanced_testing_config() or {}
+            # Override enabled state with checkbox state (checkbox is source of truth)
+            advanced_config["enabled"] = is_advanced_enabled
+        
+        if is_advanced_enabled:
+            # Advanced mode: use run_advanced_tests_concurrent
+            body_variations = advanced_config.get("body_variations", [])
+            if not body_variations:
+                QMessageBox.warning(self, "No Body Variations", "Please add at least one body variation in Advanced Testing section.")
+                return
+            
+            call_count = advanced_config.get("call_count", 1)
+            call_mode = advanced_config.get("call_mode", "simultaneous")
+            delay_between_bodies_ms = advanced_config.get("delay_between_bodies_ms", 500)
+            delay_between_calls_ms = advanced_config.get("delay_between_calls_ms", 500)
+            distribution_mode = advanced_config.get("distribution_mode", "all_per_user")
+            custom_body_amount = advanced_config.get("custom_body_amount", 1)
+            randomize_bodies = advanced_config.get("randomize_bodies", False)
+            
+            # Calculate total operations for progress bar based on distribution mode
+            if distribution_mode == "one_per_user":
+                # Each user gets 1 body
+                total_operations = len(selected_users) * 1 * call_count
+            elif distribution_mode == "custom_amount":
+                # Each user gets custom_body_amount bodies (but not more than available)
+                actual_amount = min(custom_body_amount, len(body_variations)) if body_variations else 0
+                total_operations = len(selected_users) * actual_amount * call_count
+            else:  # "all_per_user"
+                # Each user gets all bodies
+                total_operations = len(selected_users) * len(body_variations) * call_count
+            
+            # Start advanced worker
+            self.worker = ApiTestAdvancedWorker(
+                test_runner,
+                endpoint,
+                selected_users,
+                body_variations,
+                call_count,
+                call_mode,
+                delay_between_bodies_ms,
+                delay_between_calls_ms,
+                thread_pool_size,
+                distribution_mode,
+                custom_body_amount,
+                randomize_bodies
+            )
+            self.worker.progress.connect(self.on_progress)
+            self.worker.finished.connect(self.on_finished)
+            
+            self.run_test_btn.setEnabled(False)
+            self.progress_bar.setVisible(True)
+            self.progress_bar.setMaximum(total_operations)
+            self.progress_bar.setValue(0)
+            self.status_text.clear()
+            self.console_logs.clear_logs()
+            
+            self.worker.start()
+        else:
+            # Standard mode: use existing run_tests_concurrent
+            self.worker = ApiTestWorker(test_runner, endpoint, selected_users, thread_pool_size)
+            self.worker.progress.connect(self.on_progress)
+            self.worker.finished.connect(self.on_finished)
 
-        self.run_test_btn.setEnabled(False)
-        self.progress_bar.setVisible(True)
-        self.progress_bar.setMaximum(len(selected_users))
-        self.progress_bar.setValue(0)
-        self.status_text.clear()
-        self.console_logs.clear_logs()
+            self.run_test_btn.setEnabled(False)
+            self.progress_bar.setVisible(True)
+            self.progress_bar.setMaximum(len(selected_users))
+            self.progress_bar.setValue(0)
+            self.status_text.clear()
+            self.console_logs.clear_logs()
 
-        self.worker.start()
+            self.worker.start()
 
     def on_progress(self, completed: int, total: int, message: str):
         """Handle progress update."""
@@ -574,6 +727,14 @@ class ApiTestTab(QWidget):
         self.update_preview_url()
         # Update inherit info label when global headers change
         self.update_inherit_info_label()
+        
+        # Update global headers in headers editor
+        if hasattr(self, 'headers_editor'):
+            global_headers = {}
+            if self.main_window and hasattr(self.main_window, 'config_panel'):
+                global_headers = self.main_window.config_panel.get_global_headers()
+            print(f"[ApiTestTab] Updating global headers: {len(global_headers)} headers")  # Debug
+            self.headers_editor.set_global_headers(global_headers)
     
     def update_inherit_info_label(self):
         """Update the inherit info label to show current global headers reactively."""
@@ -766,6 +927,23 @@ class ApiTestTab(QWidget):
                 config["body_type"] = "none"
             
             self.config_manager.save_api_test_config(config)
+            
+            # Save advanced testing config state (enabled/disabled)
+            # The window will save its own config when changed
+            if hasattr(self, 'enable_advanced_checkbox'):
+                advanced_config = {
+                    "enabled": self.enable_advanced_checkbox.isChecked()
+                }
+                # Merge with existing config if window is open
+                if self.advanced_testing_window:
+                    full_config = self.advanced_testing_window.get_config()
+                    advanced_config = full_config
+                else:
+                    # Load existing config and just update enabled state
+                    existing_config = self.config_manager.load_advanced_testing_config() or {}
+                    existing_config["enabled"] = advanced_config["enabled"]
+                    advanced_config = existing_config
+                self.config_manager.save_advanced_testing_config(advanced_config)
         except Exception as e:
             # Silently fail - don't interrupt user workflow
             print(f"Error saving API test config: {e}")
@@ -809,4 +987,109 @@ class ApiTestTab(QWidget):
         except Exception as e:
             # Silently fail - don't interrupt user workflow
             print(f"Error loading API test config: {e}")
+    
+    def load_advanced_testing_config(self):
+        """Load advanced testing configuration state."""
+        try:
+            config = self.config_manager.load_advanced_testing_config()
+            if config and hasattr(self, 'enable_advanced_checkbox'):
+                # Set checkbox state
+                self.enable_advanced_checkbox.setChecked(config.get("enabled", False))
+                # Update button state
+                self.on_advanced_enabled_changed()
+                # If window is open, update it
+                if self.advanced_testing_window:
+                    self.advanced_testing_window.set_config(config)
+        except Exception as e:
+            # Silently fail - don't interrupt user workflow
+            print(f"Error loading advanced testing config: {e}")
+    
+    def on_advanced_enabled_changed(self):
+        """Handle advanced testing checkbox state change."""
+        enabled = self.enable_advanced_checkbox.isChecked()
+        self.open_advanced_config_btn.setEnabled(enabled)
+        # Sync enabled state to advanced window if it's open
+        if self.advanced_testing_window:
+            # Update window's enabled checkbox without triggering save (to avoid recursion)
+            self.advanced_testing_window.enable_checkbox.blockSignals(True)
+            self.advanced_testing_window.enable_checkbox.setChecked(enabled)
+            self.advanced_testing_window.enable_checkbox.blockSignals(False)
+            # Update config group enabled state
+            self.advanced_testing_window.config_group.setEnabled(enabled)
+    
+    def open_advanced_config_window(self):
+        """Open advanced testing configuration window."""
+        # Create window if it doesn't exist
+        if self.advanced_testing_window is None:
+            self.advanced_testing_window = AdvancedTestingWindow(self)
+            # Connect config changed signal
+            self.advanced_testing_window.config_changed.connect(self.on_advanced_config_changed)
+            # Connect enabled checkbox change to sync with main tab
+            self.advanced_testing_window.enable_checkbox.stateChanged.connect(self.on_advanced_window_enabled_changed)
+            # Load config into window
+            config = self.config_manager.load_advanced_testing_config()
+            if config:
+                self.advanced_testing_window.set_config(config)
+            else:
+                # If no saved config, sync current checkbox state to window
+                enabled = self.enable_advanced_checkbox.isChecked()
+                self.advanced_testing_window.enable_checkbox.setChecked(enabled)
+                self.advanced_testing_window.config_group.setEnabled(enabled)
+            # Position window to the right of main window
+            if self.main_window:
+                main_geometry = self.main_window.geometry()
+                window_x = main_geometry.x() + main_geometry.width() + 10
+                window_y = main_geometry.y()
+                self.advanced_testing_window.move(window_x, window_y)
+            # Clean up when window is closed
+            self.advanced_testing_window.finished.connect(self.on_advanced_window_closed)
+        else:
+            # Window exists, sync current checkbox state to it
+            enabled = self.enable_advanced_checkbox.isChecked()
+            self.advanced_testing_window.enable_checkbox.blockSignals(True)
+            self.advanced_testing_window.enable_checkbox.setChecked(enabled)
+            self.advanced_testing_window.enable_checkbox.blockSignals(False)
+            self.advanced_testing_window.config_group.setEnabled(enabled)
+        
+        # Show and raise window
+        self.advanced_testing_window.show()
+        self.advanced_testing_window.raise_()
+        self.advanced_testing_window.activateWindow()
+    
+    def on_advanced_config_changed(self):
+        """Handle advanced config change from window."""
+        # Save config when window changes
+        self.save_config()
+        # Sync enabled state from window to checkbox
+        if self.advanced_testing_window:
+            enabled = self.advanced_testing_window.is_enabled()
+            if enabled != self.enable_advanced_checkbox.isChecked():
+                self.enable_advanced_checkbox.blockSignals(True)
+                self.enable_advanced_checkbox.setChecked(enabled)
+                self.enable_advanced_checkbox.blockSignals(False)
+                self.on_advanced_enabled_changed()
+    
+    def on_advanced_window_enabled_changed(self, state):
+        """Handle enabled checkbox change in advanced window."""
+        # Sync to main tab checkbox
+        enabled = state == Qt.CheckState.Checked.value
+        if enabled != self.enable_advanced_checkbox.isChecked():
+            self.enable_advanced_checkbox.blockSignals(True)
+            self.enable_advanced_checkbox.setChecked(enabled)
+            self.enable_advanced_checkbox.blockSignals(False)
+            self.on_advanced_enabled_changed()
+    
+    def on_advanced_window_closed(self):
+        """Handle advanced testing window close event."""
+        # Sync enabled state from window to checkbox
+        if self.advanced_testing_window:
+            config = self.advanced_testing_window.get_config()
+            enabled = config.get("enabled", False)
+            # Update checkbox without triggering save (to avoid recursion)
+            self.enable_advanced_checkbox.blockSignals(True)
+            self.enable_advanced_checkbox.setChecked(enabled)
+            self.enable_advanced_checkbox.blockSignals(False)
+            self.on_advanced_enabled_changed()
+            # Save config
+            self.save_config()
 

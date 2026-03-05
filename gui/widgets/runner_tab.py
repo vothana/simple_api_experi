@@ -765,7 +765,12 @@ class RunnerTab(QWidget):
         inherit_info_layout.addWidget(inherit_info_label)
         headers_layout.addLayout(inherit_info_layout)
 
-        self.headers_editor = HeadersEditor()
+        # Get global headers and pass to HeadersEditor
+        global_headers = {}
+        if self.main_window and hasattr(self.main_window, 'config_panel'):
+            global_headers = self.main_window.config_panel.get_global_headers()
+        
+        self.headers_editor = HeadersEditor(global_headers=global_headers)
         headers_layout.addWidget(self.headers_editor)
         headers_tab_index = self.request_tabs.addTab(headers_tab, "Headers (0)")
 
@@ -2103,12 +2108,22 @@ class RunnerTab(QWidget):
                             value_item.setForeground(QBrush(QColor(150, 150, 150)))
                     self.collection_vars_table.setItem(row, 1, value_item)
 
+    def update_global_headers(self):
+        """Update global headers in headers editor when settings change."""
+        if hasattr(self, 'headers_editor'):
+            global_headers = {}
+            if self.main_window and hasattr(self.main_window, 'config_panel'):
+                global_headers = self.main_window.config_panel.get_global_headers()
+            self.headers_editor.set_global_headers(global_headers)
+    
     def update_settings(self, settings: AppSettings):
         """Update settings."""
         self.settings = settings
         self.result_handler = ResultHandler(settings.results_directory)
         # Update preview URL when settings change (e.g., base_url)
         self.update_preview_url()
+        # Update global headers in headers editor
+        self.update_global_headers()
 
     def auto_detect_path_params(self):
         """Auto-detect path parameters from path field (Postman-style :paramName)."""

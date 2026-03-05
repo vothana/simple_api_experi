@@ -42,31 +42,81 @@ class ApiClient:
         start_time = time.time()
         url = endpoint.get_full_url()
         method = endpoint.method.value
-        
+
         # Use body_type_str from endpoint if not provided
         if body_type_str is None:
             body_type_str = endpoint.body_type_str
 
         # Prepare headers with defaults (Postman-like)
         headers = endpoint.headers.copy()
-        
+
+        # Normalize common auth header names to lowercase (some servers are case-sensitive)
+        # This ensures xtoken, authorization, etc. are sent with correct case
+        normalized_headers = {}
+        header_name_mapping = {}  # Track original -> normalized mapping
+
+        for key, value in headers.items():
+            key_lower = key.lower()
+            # Normalize known auth headers to lowercase
+            # Some servers are case-sensitive, so we normalize common auth headers
+            # Also fix common typos
+            if key_lower == 'xtoken' or key_lower == 'x-token':
+                normalized_key = 'xtoken'  # Always use lowercase (as expected by the API)
+                if key != normalized_key:
+                    print(f"[ApiClient] ⚠ Normalizing header '{key}' -> 'xtoken' (server expects lowercase)")
+                    header_name_mapping[key] = normalized_key
+            elif key_lower == 'authorization' or key_lower == 'authuntication':  # Fix typo: Authuntication -> Authorization
+                normalized_key = 'authorization'
+                if key_lower == 'authuntication':
+                    print(f"[ApiClient] ⚠ Fixing typo: '{key}' -> 'authorization'")
+                elif key != normalized_key:
+                    print(f"[ApiClient] Normalizing header '{key}' -> 'authorization'")
+                header_name_mapping[key] = normalized_key
+            else:
+                normalized_key = key
+
+            # If we already have this normalized key, keep the original case
+            # (in case user has both Xtoken and xtoken, prefer the one that's already there)
+            if normalized_key not in normalized_headers:
+                normalized_headers[normalized_key] = value
+            else:
+                # Keep existing value, but log the conflict
+                print(f"[ApiClient] Header '{key}' conflicts with existing '{normalized_key}', keeping existing value")
+
+        headers = normalized_headers
+
+        print(f"[ApiClient] Request headers ({len(headers)}): {list(headers.keys())}")
+        # Debug: Check for auth headers
+        auth_keys = [k for k in headers.keys() if k.lower() in ['authorization', 'xtoken', 'token', 'x-auth-token']]
+        if auth_keys:
+            print(f"[ApiClient] Auth headers present: {auth_keys}")
+            # Don't print actual token values for security
+            for key in auth_keys:
+                value = headers.get(key, '')
+                if value:
+                    print(f"[ApiClient] {key}: {value[:20]}..." if len(value) > 20 else f"[ApiClient] {key}: {value}")
+        else:
+            print(f"[ApiClient] WARNING: No authentication headers in request!")
+
         # Add default headers if not already set (Postman-like behavior)
+        # Match Postman's default headers as closely as possible
         default_headers = {
-            "Accept": "*/*",
+            "Accept": "*/*",  # Postman sends exactly this
             "Accept-Encoding": "gzip, deflate, br",
             "Connection": "keep-alive",
-            "User-Agent": "API-Tester/1.0",
+            "User-Agent": "API-Tester/1.0",  # Different from Postman but shouldn't matter
+            "Cache-Control": "no-cache",  # Postman sends this
         }
-        
+
         # Only add defaults if not already specified
         for key, value in default_headers.items():
             if key not in headers:
                 headers[key] = value
-        
-        # Note: Authorization and xtoken headers should be set manually in Settings (Global Headers) 
+
+        # Note: Authorization and xtoken headers should be set manually in Settings (Global Headers)
         # or in UI (tab-specific headers), not automatically by code.
         # Users can use variables like {user_auth.token} in headers if needed.
-        
+
         # Set Content-Type for JSON requests if not already set
         if endpoint.body is not None and endpoint.method in [
             HttpMethod.POST,
@@ -130,17 +180,89 @@ class ApiClient:
                         except Exception as e:
                             # File read error - skip this file
                             pass
+
+                # Fix: When no files but there is data, convert data fields to files tuples
+                # This forces requests library to send as multipart/form-data instead of urlencoded
+                if not files_list and data:
+                    # Convert data dict to files tuples: (field_name, (None, field_value))
+                    # Using (None, value) format tells requests to send as form field, not file
+                    files_list = [(key, (None, str(value))) for key, value in data.items()]
+                    data = {}  # Clear data since we're using files
+
                 if files_list:
                     request_kwargs["files"] = files_list
                 if data:
                     request_kwargs["data"] = data
             elif endpoint.body_type == RequestType.RAW:
-                request_kwargs["data"] = endpoint.body
+                # For RAW body type, check if it's JSON
+                # If body is a dict (parsed JSON), convert back to JSON string
+                # If body is a string, send as-is
+                if isinstance(endpoint.body, dict):
+                    # It's parsed JSON - convert back to JSON string and send as JSON
+                    request_kwargs["json"] = endpoint.body
+                    # Ensure Content-Type is set
+                    if "Content-Type" not in headers:
+                        headers["Content-Type"] = "application/json"
+                elif isinstance(endpoint.body, str):
+                    # It's a raw string - send as data
+                    request_kwargs["data"] = endpoint.body
+                    # Check if it looks like JSON and set Content-Type accordingly
+                    if endpoint.body.strip().startswith('{') or endpoint.body.strip().startswith('['):
+                        if "Content-Type" not in headers:
+                            headers["Content-Type"] = "application/json"
+                else:
+                    # Fallback: convert to string
+                    request_kwargs["data"] = str(endpoint.body) if endpoint.body is not None else ""
+
+        # Debug: Print final request details before sending
+        print(f"[ApiClient] Making {method} request to: {url}")
+        print(f"[ApiClient] Final headers being sent ({len(headers)}):")
+        for key, value in headers.items():
+            # Mask sensitive values
+            if key.lower() in ['authorization', 'xtoken', 'token', 'x-auth-token', 'cookie']:
+                display_value = f"{value[:10]}...{value[-5:]}" if len(value) > 15 else "***"
+                print(f"  {key}: {display_value} (length: {len(value)})")
+            else:
+                print(f"  {key}: {value}")
 
         # Make request
         try:
+            # Debug: Create a prepared request to see what will actually be sent
+            from requests import Request
+            req = Request(method=method, url=url, headers=headers)
+            # Add body/data/json if present
+            if 'json' in request_kwargs:
+                req.json = request_kwargs['json']
+            elif 'data' in request_kwargs:
+                req.data = request_kwargs['data']
+            elif 'files' in request_kwargs:
+                req.files = request_kwargs['files']
+                if 'data' in request_kwargs:
+                    req.data = request_kwargs['data']
+
+            prep = self.session.prepare_request(req)
+            print(f"[ApiClient] Prepared request headers ({len(prep.headers)}):")
+            for key, value in prep.headers.items():
+                if key.lower() in ['authorization', 'xtoken', 'token', 'x-auth-token', 'cookie']:
+                    display_value = f"{value[:10]}...{value[-5:]}" if len(value) > 15 else "***"
+                    print(f"  {key}: {display_value} (length: {len(value)})")
+                else:
+                    print(f"  {key}: {value}")
+
             response = self.session.request(method, **request_kwargs)
             response_time_ms = (time.time() - start_time) * 1000
+
+            # Debug: Log response status
+            print(f"[ApiClient] Response status: {response.status_code}")
+            if response.status_code == 401:
+                print(f"[ApiClient] ⚠ 401 Unauthorized - Check if auth headers were sent correctly")
+                print(f"[ApiClient] Response headers: {dict(response.headers)}")
+                # Try to get error message from response
+                try:
+                    error_body = response.json() if response.content else {}
+                    print(f"[ApiClient] Error response body: {error_body}")
+                except:
+                    print(f"[ApiClient] Error response text: {response.text[:200]}")
 
             # Parse response
             response_body = None
